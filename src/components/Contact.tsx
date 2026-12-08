@@ -10,6 +10,8 @@ interface ContactProps {
 
 type SubmitState = 'idle' | 'submitting' | 'success' | 'error';
 
+const CONTACT_FORM_NAME = 'project-inquiry';
+
 export function Contact({ preselectedService, projectContext }: ContactProps) {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -44,24 +46,41 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
     nameInputRef.current?.focus();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new URLSearchParams();
+    new FormData(event.currentTarget).forEach((value, name) => {
+      if (typeof value === 'string') fields.set(name, value.trim());
+    });
+
+    if ((fields.get('fullName') || '').length < 2 || (fields.get('projectDetails') || '').length < 10) {
+      setSubmitState('error');
+      setFeedbackMessage('Enter your full name and at least 10 characters about your project.');
+      return;
+    }
+
     setSubmitState('submitting');
     setFeedbackMessage('');
 
     try {
+      if (import.meta.env.PROD) {
+        const response = await fetch('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: fields.toString(),
+        });
+
+        if (!response.ok) throw new Error('Form submission failed');
+
+        setSubmitState('success');
+        setFeedbackMessage('Your project inquiry has been received. Thank you for reaching out!');
+        return;
+      }
+
       const response = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          email,
-          service,
-          projectDetails,
-          source: projectContext
-            ? `Project Inquiry Form (Similar to: ${projectContext})`
-            : 'Project Inquiry Form',
-        }),
+        body: JSON.stringify(Object.fromEntries(fields)),
       });
 
       const data = (await response.json()) as {
@@ -91,7 +110,7 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
     } catch {
       setSubmitState('error');
       setFeedbackMessage(
-        `Network error while sending your inquiry. Please email ${BRAND.email} directly.`
+        `We couldn't submit your inquiry. Please try again or email ${BRAND.email} directly.`
       );
     }
   };
@@ -197,7 +216,6 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Functional Contact Form Backed by /api/contact */}
           <div className="lg:col-span-7">
             <div className="rounded-2xl bg-[#071426] border border-white/10 p-6 sm:p-8 lg:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.4)]">
               <h3 className="font-display font-extrabold text-2xl sm:text-3xl text-white">
@@ -211,9 +229,9 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
                 <div className="mt-8 rounded-xl bg-[#0B1D38] border border-[#1677FF]/45 p-6 space-y-4">
                   <div className="flex items-start gap-3">
                     <CheckCircle2 className="w-6 h-6 text-[#65A9FF] shrink-0 mt-0.5" />
-                    <div>
+                    <div role="status">
                       <h4 className="font-display font-extrabold text-xl text-white">
-                        {emailDelivered ? 'Inquiry Sent' : 'Inquiry Saved'}
+                        {import.meta.env.PROD ? 'Inquiry Received' : emailDelivered ? 'Inquiry Sent' : 'Inquiry Saved'}
                       </h4>
                       <p className="mt-1.5 text-[15px] font-semibold text-[#DCE5F0]">
                         {feedbackMessage}
@@ -250,7 +268,18 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+                <form name={CONTACT_FORM_NAME} method="POST" onSubmit={handleSubmit} className="mt-6 space-y-5">
+                  <input type="hidden" name="form-name" value={CONTACT_FORM_NAME} />
+                  <input
+                    type="hidden"
+                    name="source"
+                    value={projectContext
+                      ? `Project Inquiry Form (Similar to: ${projectContext})`
+                      : 'Project Inquiry Form'}
+                  />
+                  <div hidden>
+                    <label>Leave this blank: <input name="bot-field" /></label>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                       <label
@@ -265,6 +294,7 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
                         name="fullName"
                         type="text"
                         required
+                        minLength={2}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Your full name"
@@ -328,6 +358,7 @@ export function Contact({ preselectedService, projectContext }: ContactProps) {
                       id="contact-details"
                       name="projectDetails"
                       required
+                      minLength={10}
                       rows={5}
                       value={projectDetails}
                       onChange={(e) => setProjectDetails(e.target.value)}

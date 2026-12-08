@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -15,16 +15,6 @@ import { SERVICES } from './data/services';
 export default function App() {
   const [selectedService, setSelectedService] = useState<string>(SERVICES[0].title);
   const [projectContext, setProjectContext] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (window.location.pathname === '/') {
-      window.history.replaceState(
-        null,
-        '',
-        `/moses-joseph-skool-expert${window.location.search}${window.location.hash}`
-      );
-    }
-  }, []);
 
   const handleInquireProject = (serviceTitle: string, projectName: string) => {
     setSelectedService(serviceTitle);
